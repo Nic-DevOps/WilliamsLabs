@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intune Setup: Tenant &amp; AD Sync · Williams Labs</title>
+<meta name="description" content="Microsoft Intune lab: a trial tenant with a verified custom domain, on-premises Active Directory synced to Microsoft Entra ID with Entra Connect Sync, and hybrid Microsoft Entra join for corp.williamslabs.ca.">
+<link rel="stylesheet" href="../css/style.css?v=20261016">
+<script src="../js/theme.js"></script>
+<style>
+  .prose img { display: block; max-width: 100%; height: auto; margin: 0 0 1.5rem; border-radius: 6px; border: 1px solid var(--border); }
+  .prose .data-table { display: block; overflow-x: auto; }
+  .prose pre { white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="nav-inner">
+    <a href="../index.html" class="brand"><span class="dot"></span>Williams Labs</a>
+    <nav class="main-nav">
+      <a href="../index.html">Home</a>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#monitoring">Monitoring</a>
+      <a href="../index.html#technologies">Technologies</a>
+      <a href="https://github.com/Nic-DevOps/WilliamsLabs" target="_blank" rel="noopener">GitHub</a>
+      <div class="theme-toggle" id="theme-toggle" role="group" aria-label="Theme">
+        <span class="theme-toggle-thumb"></span>
+        <button type="button" class="theme-toggle-btn" data-theme-value="light" aria-label="Light mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="theme-toggle-btn" data-theme-value="dark" aria-label="Dark mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<section style="padding-top:3rem; padding-bottom:0; border-bottom:none;">
+  <div class="wrap">
+    <div class="breadcrumb"><a href="../index.html">Home</a> / <a href="../index.html#projects">Projects</a> / Intune Setup</div>
+    <span class="status-pill complete">Complete</span>
+    <h1 style="font-size:2.1rem; letter-spacing:-0.02em; margin: 0.75rem 0 0;">Microsoft Intune Setup: Tenant &amp; AD Sync</h1>
+    <p style="color:var(--text-dim); font-size:1.05rem; max-width:680px; margin-top:0.75rem;">A new Intune tenant with a verified custom domain, the on-premises Active Directory synced to Microsoft Entra ID with Entra Connect Sync, and hybrid Microsoft Entra join for the domain&rsquo;s Windows 11 clients.</p>
+    <div class="meta-row">
+      <span><strong>Domain:</strong> corp.williamslabs.ca &rarr; williamslabs.ca</span>
+      <span><strong>Series:</strong> Intune lab 1 of 3</span>
+      <span><strong>Status:</strong> Complete</span>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0;">
+  <div class="wrap">
+    <div class="prose">
+
+<h2>Overview</h2>
+<p>This is the first lab in a three-part Intune series. It builds the identity foundation that the later labs depend on: a cloud tenant, a hybrid identity link to the lab&rsquo;s on-premises domain, and pilot users and groups ready for device enrollment. By the end:</p>
+<ul>
+<li>A trial Intune tenant exists, with a verified custom domain and an MFA-protected admin account.</li>
+<li>Active Directory (<code>corp.williamslabs.ca</code>) syncs to Microsoft Entra ID with Entra Connect Sync.</li>
+<li>Hybrid Microsoft Entra join is configured, and the pilot users and groups are ready for enrollment.</li>
+</ul>
+<p>macOS, iOS and Android enrollment and the Intune Suite add-ons are out of scope.</p>
+
+<h3>Lab environment</h3>
+<table class="data-table">
+<thead><tr><th>Component</th><th>Requirement</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>Entra ID tenant</td><td>Created by the Intune trial sign-up; the sign-up account is the first administrator</td><td>Identity, Conditional Access, Intune service</td></tr>
+<tr><td>Licensing</td><td>Microsoft Intune Plan 1 trial, plus an Entra ID P2 trial</td><td>Intune enrollment and policy</td></tr>
+<tr><td>On-prem AD</td><td>AD-01 for corp.williamslabs.ca, healthy and ready to sync</td><td>Hybrid join and GPO auto-enrollment</td></tr>
+<tr><td>Test VM 1</td><td>Windows 11 Pro or Enterprise, workgroup</td><td>Entra join / Autopilot path</td></tr>
+<tr><td>Test VM 2</td><td>Windows 11 Pro or Enterprise, joined to corp.williamslabs.ca</td><td>Hybrid join path</td></tr>
+<tr><td>Test users</td><td>Two synced users: one standard, one in a pilot group</td><td>Policy targeting and Conditional Access testing</td></tr>
+<tr><td>DNS and outbound HTTPS</td><td>A TXT record can be added for williamslabs.ca, and the VMs can reach Microsoft endpoints</td><td>Domain verification, enrollment and policy sync</td></tr>
+</tbody>
+</table>
+
+<h3>Running it on the free trial</h3>
+<p>The lab runs on the 30-day Intune trial, and signing up creates the tenant and starts the clock, so everything that doesn&rsquo;t need a tenant was done first: <code>dcdiag</code> and <code>repadmin /replsummary</code> clean on AD-01, Microsoft&rsquo;s IdFix tool run against the domain, the Windows 11 test VMs built and snapshotted, and outbound HTTPS to Microsoft allowed on the lab firewall.</p>
+<p>The trial includes Intune Plan 1 but no Entra ID Premium, which Conditional Access and automatic MDM enrollment need. The activation panel offered only P2, Entra Suite and ID Governance trials, so the lab uses the <strong>Entra ID P2</strong> trial, which includes every P1 feature. It is started later, at the enrollment stage, so its own 30 days cover that work. Entra Connect sync and hybrid join need neither licence.</p>
+
+<h2>Part 1: Create and prepare the tenant</h2>
+<ol>
+<li>Signed up for the Microsoft Intune Plan 1 trial with a dedicated lab address. The organization name becomes the <code>name.onmicrosoft.com</code> domain, so it&rsquo;s kept short.</li>
+<li>Confirmed the new account holds Global Administrator in the Microsoft 365 admin center.</li>
+<li>Set up MFA with Microsoft Authenticator. Microsoft requires MFA sign-in for every Intune subscription, including trials.</li>
+<li>Confirmed the licence under <strong>Billing &gt; Your products</strong> and the MDM authority (set automatically to Microsoft Intune) under <strong>Intune admin center &gt; Tenant administration</strong>.</li>
+</ol>
+<img src="../images/intune-setup/admin-center-home.png" alt="Microsoft 365 admin center home showing the new admin account with an Intune license" loading="lazy">
+<img src="../images/intune-setup/tenant-status.png" alt="Intune Tenant status page showing the tenant name, MDM authority Microsoft Intune, account status Active and 25 Intune licenses" loading="lazy">
+
+<h3>Add the custom domain</h3>
+<p>In <strong>Settings &gt; Domains &gt; Add domain</strong> I added <code>williamslabs.ca</code>, created the TXT record it asked for in Cloudflare (which hosts the domain&rsquo;s DNS), and verified it.</p>
+<img src="../images/intune-setup/domains-before.png" alt="Domains page before adding williamslabs.ca, showing only the onmicrosoft.com default domain" loading="lazy">
+<img src="../images/intune-setup/connect-domain.png" alt="How do you want to connect your domain page for williamslabs.ca, with Cloudflare detected as the DNS host" loading="lazy">
+<img src="../images/intune-setup/domains-verified.png" alt="Domains page listing williamslabs.ca as the default domain alongside the onmicrosoft.com domain" loading="lazy">
+
+<h3>Company Portal branding</h3>
+<p>Under <strong>Tenant administration &gt; Customization</strong> I set the organization name and support contact shown in the Company Portal. Policies follow a consistent naming pattern, for example <code>WIN-Compliance-Baseline-v1</code>, so the admin center stays readable.</p>
+<img src="../images/intune-setup/company-portal-branding.png" alt="Company Portal customization policy review page showing branding, support information and configuration settings" loading="lazy">
+<p><strong>Check:</strong> the domain shows Verified, the licences show Active, and the Intune admin center (intune.microsoft.com) signs in with MFA.</p>
+
+<h2>Part 2: Sync AD to Entra ID with Entra Connect</h2>
+<p>Part 2 connects AD-01 to the tenant so users and computers exist in both places, which hybrid join and every later policy need. In a lab, Entra Connect can run on the domain controller; a production design would put it on a separate member server.</p>
+
+<h3>UPN suffix</h3>
+<p>The on-prem domain is <code>corp.williamslabs.ca</code>, but the verified cloud domain is <code>williamslabs.ca</code>. A UPN suffix that doesn&rsquo;t match a verified domain syncs as <code>onmicrosoft.com</code> instead, so I added <code>williamslabs.ca</code> as an alternative UPN suffix in <strong>Active Directory Domains and Trusts</strong>.</p>
+<img src="../images/intune-setup/upn-suffix.png" alt="Active Directory Domains and Trusts UPN Suffixes tab with williamslabs.ca added" loading="lazy">
+<p>The test users then needed the new suffix. In Active Directory Administrative Center, the UPN dropdown still showed only the old suffix until the console was closed and reopened:</p>
+<img src="../images/intune-setup/upn-dropdown-stale.png" alt="Test User1 UPN dropdown showing only corp.williamslabs.ca before the console was refreshed" loading="lazy">
+<img src="../images/intune-setup/upn-dropdown-refreshed.png" alt="UPN dropdown listing both williamslabs.ca and corp.williamslabs.ca after reopening the console" loading="lazy">
+<p>PowerShell sets the UPN directly and skips the dropdown entirely:</p>
+<pre>Get-ADUser -Filter * -Properties UserPrincipalName | Select Name, SamAccountName, UserPrincipalName
+Set-ADUser tuser1 -UserPrincipalName "tuser1@williamslabs.ca"
+Set-ADUser tuser2 -UserPrincipalName "tuser2@williamslabs.ca"</pre>
+<p>Only the two test users still had the old suffix. The built-in accounts (Administrator, Guest, krbtgt) have no UPN, which is normal.</p>
+
+<h3>Lab OUs</h3>
+<p>Users and computers to be synced live in their own OUs, <code>Corp Users</code> and <code>Corp Computers</code>. Hybrid join only works for computers in an OU that is selected for sync.</p>
+<img src="../images/intune-setup/lab-ous.png" alt="Active Directory Users and Computers with the Corp Computers and Corp Users OUs highlighted" loading="lazy">
+
+<h3>Install Entra Connect Sync</h3>
+<p>New versions of Entra Connect are no longer on the Download Center. It downloads from the Entra admin center under <strong>Hybrid management &gt; Microsoft Entra Connect &gt; Connect Sync</strong> (not Cloud sync, which is a different agent). The page carries a banner that legacy authentication for Connect Sync retires on April 7, 2027, so the downloaded version needs to be current.</p>
+<img src="../images/intune-setup/entra-connect-download.png" alt="Microsoft Entra Connect Get started page with Cloud sync and Connect Sync in the menu" loading="lazy">
+<p>Before running the installer I confirmed AD-01 was healthy and could reach Microsoft:</p>
+<pre>dcdiag
+Resolve-DnsName login.microsoftonline.com
+Test-NetConnection login.microsoftonline.com -Port 443
+Get-DnsServerForwarder</pre>
+<p>Every <code>dcdiag</code> test passed. A one-off SystemLog warning that a Microsoft name timed out is harmless as long as the DNS server has working forwarders (this lab uses 8.8.8.8 and 1.1.1.1).</p>
+<img src="../images/intune-setup/entra-connect-installer.png" alt="Microsoft Entra Connect Sync installer welcome page next to the downloaded AzureADConnect installer" loading="lazy">
+<p>I chose <strong>Customize</strong> rather than Express so I could pick OUs, and left all five required-component options unchecked.</p>
+<img src="../images/intune-setup/required-components.png" alt="Install required components page with all options unchecked" loading="lazy">
+
+<h3>Wizard choices</h3>
+<ul>
+<li><strong>Sign-in method:</strong> Password Hash Synchronization, the usual choice for hybrid join with a managed domain.</li>
+<li><strong>Tenant connection:</strong> the Global Administrator account (hybrid join needs Hybrid Identity Administrator or higher).</li>
+<li><strong>Add Directory:</strong> <em>Create new account</em>, giving it enterprise admin credentials once so the wizard creates its own <code>MSOL_</code> sync account.</li>
+</ul>
+<p>Entering the Administrator account as an existing account is rejected, because an Enterprise or Domain Admin account isn&rsquo;t allowed as the forest account:</p>
+<img src="../images/intune-setup/forest-account-rejected.png" alt="Connect your directories page rejecting the Administrator account as the forest account" loading="lazy">
+<img src="../images/intune-setup/connect-directories.png" alt="Connect your directories page with corp.williamslabs.ca configured" loading="lazy">
+
+<h3>Troubleshooting: &ldquo;We can&rsquo;t connect you&rdquo; (0xCAA80000)</h3>
+<p>The first tenant sign-in failed with this error for login.microsoftonline.com. It points at network access or the sign-in window on AD-01; the wizard also needs <code>secure.aadcdn.microsoftonline-p.com</code> for MFA.</p>
+<img src="../images/intune-setup/cant-connect-error.png" alt="We can't connect you error 0xCAA80000 for login.microsoftonline.com" loading="lazy">
+<pre>Invoke-WebRequest -Uri https://adminwebservice.microsoftonline.com/ProvisioningService.svc -UseBasicParsing
+Test-NetConnection login.microsoftonline.com -Port 443</pre>
+<p>A reply with an error body still means the host is reachable. The fixes are turning off IE Enhanced Security Configuration for administrators in Server Manager, or restarting the wizard with <code>/interactiveauth</code>. Here a retry worked once the connectivity checks passed.</p>
+
+<h3>Domain, OU filtering and first sync</h3>
+<p><code>williamslabs.ca</code> shows Verified on the sign-in page. Under <strong>Sync selected domains and OUs</strong> only <code>Corp Computers</code> and <code>Corp Users</code> are ticked, leaving out Builtin, Users and Domain Controllers so Administrator, Guest and krbtgt don&rsquo;t sync. The default device attributes stay included.</p>
+<img src="../images/intune-setup/sign-in-config.png" alt="Microsoft Entra sign-in configuration showing williamslabs.ca as Verified and corp.williamslabs.ca as Not Added" loading="lazy">
+<img src="../images/intune-setup/ou-filtering.png" alt="Domain and OU filtering with Corp Computers and Corp Users ticked" loading="lazy">
+<img src="../images/intune-setup/identifying-users.png" alt="Uniquely identifying your users page with the default options selected" loading="lazy">
+<img src="../images/intune-setup/sync-config-complete.png" alt="Configuration complete page for Microsoft Entra Connect Sync" loading="lazy">
+<p>After the first sync the users appear in Entra ID with on-premises sync enabled. A delta sync can be run from AD-01 at any time:</p>
+<pre>Start-ADSyncSyncCycle -PolicyType Delta</pre>
+<img src="../images/intune-setup/synced-users.png" alt="Entra admin center Users list showing the synced users with on-premises sync enabled" loading="lazy">
+
+<h3>Configure hybrid Microsoft Entra join</h3>
+<p>Running Entra Connect again (the Start menu shortcut is still called Azure AD Connect) opens Additional tasks. The &ldquo;Transition to Cloud Sync&rdquo; banner can be ignored, because hybrid join here uses Connect Sync.</p>
+<img src="../images/intune-setup/additional-tasks.png" alt="Additional tasks page with the Transition to Cloud Sync banner" loading="lazy">
+<img src="../images/intune-setup/configure-device-options.png" alt="Additional tasks list with Configure device options highlighted" loading="lazy">
+<p>In <strong>Configure device options</strong> I chose hybrid join (not device writeback), ticked Windows 10 or later domain-joined devices, and on the SCP page selected the corp.williamslabs.ca forest with Microsoft Entra ID as the authentication service. The enterprise admin credentials added there let the wizard create the service connection point in AD.</p>
+<img src="../images/intune-setup/device-options-overview.png" alt="Device options Overview page" loading="lazy">
+<img src="../images/intune-setup/device-os.png" alt="Device operating systems with Windows 10 or later domain-joined devices ticked" loading="lazy">
+<img src="../images/intune-setup/scp-config.png" alt="SCP configuration page with the corp.williamslabs.ca forest ticked and Microsoft Entra ID as the authentication service" loading="lazy">
+<img src="../images/intune-setup/hybrid-join-complete.png" alt="Configuration complete: Configure Hybrid Microsoft Entra ID join completed successfully" loading="lazy">
+
+<h3>Licences and pilot groups</h3>
+<p>The Intune licence went to the two synced test users only (syncing a user doesn&rsquo;t consume a licence). Licence changes are made in the Microsoft 365 admin center under <strong>Users &gt; Active users &gt; Licenses and apps</strong>.</p>
+<img src="../images/intune-setup/license-assignment.png" alt="Microsoft 365 Active users list with Test User2's Licenses and apps panel open, location set to Canada and the Intune license available" loading="lazy">
+<p>The first attempt failed with <em>&ldquo;License assignment cannot be done for user with invalid usage location&rdquo;</em>. Synced users have no usage location, and one is required before licensing. It can be set per user in Entra (<strong>Edit properties &gt; Settings &gt; Usage location</strong>), or in bulk with Microsoft Graph PowerShell:</p>
+<pre>Install-Module Microsoft.Graph -Scope CurrentUser
+Connect-MgGraph -Scopes "User.ReadWrite.All"
+foreach ($u in "tuser1@williamslabs.ca","tuser2@williamslabs.ca") { Update-MgUser -UserId $u -UsageLocation "CA" }</pre>
+<p>For future users, setting the AD <code>c</code> (country) attribute avoids the problem. Two assigned security groups hold the pilot users and the hybrid-joined devices:</p>
+<img src="../images/intune-setup/pilot-groups.png" alt="Entra All groups page showing the two assigned security groups created for the lab" loading="lazy">
+
+<h3>Verify the hybrid join</h3>
+<p>The Windows 11 test VM&rsquo;s computer account sits in <code>Corp Computers\Test</code>, inside the synced OU:</p>
+<img src="../images/intune-setup/test-vm-ou.png" alt="Active Directory Administrative Center showing the test VM computer account in the Corp Computers Test OU" loading="lazy">
+<p>After a delta sync, a restart of the VM and a domain sign-in, <code>dsregcmd /status</code> on the VM shows <code>DomainJoined : YES</code>, and <code>AzureAdJoined</code> turns YES once the automatic registration task runs (up to about 30 minutes). In Entra the device moves from Pending to Registered with join type Microsoft Entra hybrid joined:</p>
+<img src="../images/intune-setup/hybrid-joined-device.png" alt="Entra All devices list with the test VM shown as Microsoft Entra hybrid joined and the MDM column still None" loading="lazy">
+<p>The MDM column reads <strong>None</strong>, which is expected at this stage. Hybrid joined means the PC has an identity in Entra ID as well as AD; enrolled means Intune manages it and can push policies and apps. Enrollment is the next lab.</p>
+
+<h2>Verification</h2>
+<ul>
+<li>Tenant status healthy, Intune licence assigned to the pilot users, and the pilot groups created.</li>
+<li>Entra Connect sync healthy, users synced with the williamslabs.ca UPN, and hybrid join configured.</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+<table class="data-table">
+<thead><tr><th>Symptom</th><th>Where to look</th><th>Likely fix</th></tr></thead>
+<tbody>
+<tr><td>Hybrid join stays pending</td><td><code>dsregcmd /status</code>, Entra Connect device options, SCP</td><td>Republish the service connection point; confirm the device syncs to Entra</td></tr>
+<tr><td>Test user&rsquo;s UPN dropdown lacks williamslabs.ca</td><td><code>Get-ADUser -Properties UserPrincipalName</code>; reopen the Administrative Center</td><td>Set the UPN with <code>Set-ADUser</code> instead of the dropdown</td></tr>
+<tr><td>dcdiag SystemLog warning: a Microsoft name timed out</td><td><code>Resolve-DnsName</code>, <code>Get-DnsServerForwarder</code> on AD-01</td><td>Usually transient; confirm DNS forwarders work before installing Entra Connect</td></tr>
+<tr><td>Entra Connect sign-in says &ldquo;We can&rsquo;t connect you&rdquo; (0xCAA80000)</td><td><code>Invoke-WebRequest</code> to adminwebservice.microsoftonline.com, <code>Test-NetConnection</code>, firewall logs</td><td>Turn off IE Enhanced Security, restart the wizard with <code>/interactiveauth</code>, check the firewall, then retry</td></tr>
+<tr><td>Add Directory: Enterprise or Domain administrator account is not allowed</td><td>Add Directory pop-up in the Entra Connect wizard</td><td>Choose Create new account so the wizard creates its own <code>MSOL_</code> account</td></tr>
+<tr><td>Licence assignment fails: invalid usage location</td><td>User properties in Entra</td><td>Set the usage location, then assign the licence again</td></tr>
+<tr><td>Intune banner about updating the firewall for new network endpoints</td><td>Tenant administration &gt; Tenant status</td><td>Only matters if the firewall restricts outbound traffic; allow the Intune endpoints it links to</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Lab 2 enrolls the hybrid-joined and Entra-joined test VMs in Intune. Lab 3 adds compliance policies with Conditional Access, configuration and endpoint security profiles, and app and Windows update deployment.</p>
+
+    </div>
+
+    <div class="project-nav">
+      <a href="powershell-user-lifecycle.html">&larr; PowerShell Onboarding &amp; Offboarding</a>
+      <a href="homelab-monitoring.html">Monitoring VM &amp; Ansible &rarr;</a>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  Williams Labs &middot; Infrastructure Lab
+</footer>
+
+</body>
+</html>
