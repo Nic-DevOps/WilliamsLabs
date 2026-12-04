@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intune Enrollment: Autopilot &amp; GPO · Williams Labs</title>
+<meta name="description" content="Microsoft Intune lab: enrolling Windows 11 devices two ways, Microsoft Entra join with Windows Autopilot for new cloud-native devices, and hybrid Entra join with Group Policy auto-enrollment for existing domain-joined PCs.">
+<link rel="stylesheet" href="../css/style.css?v=20261016">
+<script src="../js/theme.js"></script>
+<style>
+  .prose img { display: block; max-width: 100%; height: auto; margin: 0 0 1.5rem; border-radius: 6px; border: 1px solid var(--border); }
+  .prose .data-table { display: block; overflow-x: auto; }
+  .prose pre { white-space: pre-wrap; word-break: break-word; }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="nav-inner">
+    <a href="../index.html" class="brand"><span class="dot"></span>Williams Labs</a>
+    <nav class="main-nav">
+      <a href="../index.html">Home</a>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#monitoring">Monitoring</a>
+      <a href="../index.html#technologies">Technologies</a>
+      <a href="https://github.com/Nic-DevOps/WilliamsLabs" target="_blank" rel="noopener">GitHub</a>
+      <div class="theme-toggle" id="theme-toggle" role="group" aria-label="Theme">
+        <span class="theme-toggle-thumb"></span>
+        <button type="button" class="theme-toggle-btn" data-theme-value="light" aria-label="Light mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button type="button" class="theme-toggle-btn" data-theme-value="dark" aria-label="Dark mode">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<section style="padding-top:3rem; padding-bottom:0; border-bottom:none;">
+  <div class="wrap">
+    <div class="breadcrumb"><a href="../index.html">Home</a> / <a href="../index.html#projects">Projects</a> / Intune Enrollment</div>
+    <span class="status-pill complete">Complete</span>
+    <h1 style="font-size:2.1rem; letter-spacing:-0.02em; margin: 0.75rem 0 0;">Microsoft Intune Enrollment: Autopilot &amp; GPO</h1>
+    <p style="color:var(--text-dim); font-size:1.05rem; max-width:680px; margin-top:0.75rem;">Windows 11 devices enrolled in Intune two ways: Microsoft Entra join with Windows Autopilot for new, cloud-native devices, and hybrid Entra join with Group Policy auto-enrollment for existing domain-joined PCs.</p>
+    <div class="meta-row">
+      <span><strong>Tenant:</strong> williamslabs.ca</span>
+      <span><strong>Series:</strong> Intune lab 2 of 3</span>
+      <span><strong>Status:</strong> Complete</span>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0;">
+  <div class="wrap">
+    <div class="prose">
+
+<h2>Overview</h2>
+<p>This is the second lab in a three-part Intune series. It assumes the tenant, Entra Connect sync and hybrid join from the <a href="intune-setup.html">Setup lab</a> are already working, and enrolls one test VM down each path:</p>
+<ul>
+<li><strong>Path A:</strong> Test VM 1, a workgroup Windows 11 VM, registered with Autopilot and Entra joined at the out-of-box experience (OOBE).</li>
+<li><strong>Path B:</strong> Test VM 2, already domain joined and hybrid joined, enrolled automatically by a Group Policy.</li>
+</ul>
+
+<h3>Why two paths</h3>
+<p>Real companies use both, depending on the device and how far the organization has moved to the cloud. Many run the two side by side during a migration.</p>
+<table class="data-table">
+<thead><tr><th>Path</th><th>Where it is used</th><th>Why companies choose it</th><th>Trade-off</th></tr></thead>
+<tbody>
+<tr><td>A: Entra join with Autopilot</td><td>New devices for cloud-first or remote workforces; laptops registered by the OEM or reseller and shipped straight to the employee</td><td>No imaging, and no domain controller or VPN needed during setup; the same process works to reset or reassign a device; every device gets the same baseline</td><td>The device is not domain joined, so apps and file shares that depend on AD need extra planning; each device must be registered with Autopilot</td></tr>
+<tr><td>B: Hybrid Entra join with GPO enrollment</td><td>Existing domain-joined PCs in organizations that still depend on on-prem AD, file shares, GPOs or legacy apps</td><td>Adds Intune management without re-imaging or re-joining devices; AD sign-in and existing GPOs keep working</td><td>Needs AD, Entra Connect sync and a path to a domain controller, so there are more moving parts</td></tr>
+</tbody>
+</table>
+
+<h2>Path A: Entra join with Autopilot</h2>
+
+<h3>1. Register the hardware hash</h3>
+<p>On Test VM 1 I stayed at the first OOBE screen (country or region) and took a snapshot. Shift+F10 opens a command prompt; from there, PowerShell installs <code>Get-WindowsAutopilotInfo</code> from the PowerShell Gallery and uploads the device&rsquo;s hardware hash straight to Intune:</p>
+<pre>Set-ExecutionPolicy Bypass -Scope Process -Force
+Install-Script -Name Get-WindowsAutopilotInfo -Force
+Get-WindowsAutopilotInfo -Online</pre>
+<img src="../images/intune-enrollment/autopilot-hash-command.png" alt="Command prompt at OOBE running Install-Script and Get-WindowsAutopilotInfo -Online in PowerShell" loading="lazy">
+<p>The script asks for a tenant admin sign-in, then registers the device:</p>
+<img src="../images/intune-enrollment/autopilot-registering.png" alt="Microsoft sign-in window for the tenant admin showing Registering your device" loading="lazy">
+<img src="../images/intune-enrollment/autopilot-account-added.png" alt="Microsoft sign-in window showing Account added to this device" loading="lazy">
+<p>If <code>Get-WindowsAutopilotInfo</code> is not recognized after the install, add the scripts folder to the path for the session:</p>
+<pre>$env:Path += ";C:\Program Files\WindowsPowerShell\Scripts"</pre>
+
+<p><strong>How companies do this.</strong> The manual hash upload stands in for what the vendor does at purchase, and it is needed only once per device.</p>
+<ul>
+<li><strong>Buy:</strong> devices come from an OEM or a reseller that supports Autopilot.</li>
+<li><strong>Authorize:</strong> the company&rsquo;s Global Administrator approves the partner&rsquo;s authorization request in the Microsoft 365 admin center.</li>
+<li><strong>Register:</strong> the vendor uploads each device&rsquo;s hash to the tenant&rsquo;s Autopilot list, often with a group tag from the order, so the devices appear in Intune before they arrive.</li>
+<li><strong>Unbox:</strong> the employee connects to the internet, OOBE finds the registration, and the deployment profile applies with no IT touch.</li>
+<li><strong>Fallback:</strong> for devices bought without registration, IT collects the hash with a script like this one, uploads a CSV, or uses the profile setting <strong>Convert all targeted devices to Autopilot</strong> for devices already enrolled in Intune.</li>
+</ul>
+
+<h3>2. Group tag and dynamic device group</h3>
+<p>In Intune, under <strong>Devices &gt; Enrollment &gt; Windows Autopilot &gt; Devices</strong>, the VM is listed by its serial number with profile status <strong>Not assigned</strong>. I set its <strong>Group tag</strong> to <code>lab-test-device</code>, saved, and synced.</p>
+<img src="../images/intune-enrollment/autopilot-group-tag.png" alt="Windows Autopilot devices list with the VMware test VM, group tag lab-test-device highlighted and profile status Not assigned" loading="lazy">
+<p>A group tag is a label set on a device in Autopilot. A dynamic device group with a rule on the tag adds matching devices automatically, so each one gets its deployment profile with no manual step. In the Entra admin center, under <strong>Groups &gt; All groups &gt; New group</strong>, I created a <strong>Security</strong> group named <code>GRP-Autopilot-Lab-Devices</code> with membership type <strong>Dynamic Device</strong>, and entered this rule in the <strong>Rule syntax</strong> editor:</p>
+<pre>(device.devicePhysicalIds -any (_ -eq "[OrderID]:lab-test-device"))</pre>
+<img src="../images/intune-enrollment/dynamic-group-rule.png" alt="Dynamic membership rules page with the devicePhysicalIds OrderID rule for lab-test-device in the rule syntax box" loading="lazy">
+<p>After a few minutes the VM showed up under the group&rsquo;s <strong>Members</strong>. If it isn&rsquo;t there after about 15 minutes, the tag doesn&rsquo;t match the rule exactly.</p>
+
+<h3>3. Deployment profile</h3>
+<p>Under <strong>Windows Autopilot &gt; Deployment profiles &gt; Create profile &gt; Windows PC</strong> I created <code>lab entra join</code>, leaving <strong>Convert all targeted devices to Autopilot</strong> at <strong>No</strong>. The OOBE settings:</p>
+<ul>
+<li><strong>Deployment mode:</strong> User-driven; <strong>Join to Microsoft Entra ID as:</strong> Microsoft Entra joined.</li>
+<li><strong>License terms, privacy settings and change account options:</strong> Hide.</li>
+<li><strong>User account type:</strong> Standard; <strong>Allow pre-provisioned deployment:</strong> No.</li>
+<li><strong>Device name template:</strong> <code>WL-%SERIAL%</code>, so every device gets a name such as WL-5CG1234ABC that a technician can match to the serial on the chassis label (15 characters maximum; letters, numbers and hyphens only).</li>
+<li><strong>Language:</strong> Operating system default; <strong>Automatically configure keyboard:</strong> Yes.</li>
+</ul>
+<img src="../images/intune-enrollment/deployment-profile-oobe.png" alt="Create profile OOBE page with User-Driven, Microsoft Entra joined, license terms and privacy hidden, Standard user and device name template WL-%SERIAL%" loading="lazy">
+<p>The profile is assigned to <code>GRP-Autopilot-Lab-Devices</code>. Back on <strong>Windows Autopilot &gt; Devices</strong>, a sync and a few refreshes later the VM&rsquo;s profile status showed <strong>Assigned</strong>.</p>
+
+<h3>4. Enrollment Status Page</h3>
+<p>An Enrollment Status Page (ESP) holds the user at setup until required apps and profiles have installed. Under <strong>Devices &gt; Enrollment &gt; Windows &gt; Enrollment Status Page</strong> I created <code>lab-esp</code> with <strong>Show app and profile configuration progress</strong>, <strong>Block device use until all apps and profiles are installed</strong> and <strong>Turn on log collection and diagnostics page for end users</strong> all set to Yes, the default time limit, and an assignment to <code>GRP-Intune-Pilot-Users</code>.</p>
+<img src="../images/intune-enrollment/esp-profile-review.png" alt="Enrollment Status Page Review + create summary for lab-esp, assigned to GRP-Intune-Pilot-Users" loading="lazy">
+<p>No apps or policies are assigned yet, so the page finishes quickly in this lab; lab 3 gives it real content to wait for.</p>
+
+<h3>5. Run OOBE</h3>
+<p>With the profile assigned, I reverted the VM to its OOBE snapshot and signed in as a member of <code>GRP-Intune-Pilot-Users</code>. On first sign-in the user is prompted to register for multifactor authentication, which has to be completed to continue.</p>
+<p><strong>Check:</strong> <code>dsregcmd /status</code> shows <code>AzureAdJoined : YES</code> and <code>DomainJoined : NO</code>. The lab VM&rsquo;s serial is longer than the 15-character limit, so Intune shortened it and named the device <code>WL-9c2fd021666f</code>.</p>
+<img src="../images/intune-enrollment/dsregcmd-entra-joined.png" alt="dsregcmd /status Device State showing AzureAdJoined YES, DomainJoined NO and device name WL-9c2fd021666f" loading="lazy">
+<p>The device appears under Intune <strong>Devices &gt; All devices</strong> as <code>WL-9C2FD021666F</code>, managed by Intune, with <code>tuser1@williamslabs.ca</code> as primary user. It reads Compliant only because no compliance policy is assigned yet.</p>
+<img src="../images/intune-enrollment/autopilot-device-enrolled.png" alt="Intune device list showing WL-9C2FD021666F managed by Intune, corporate, compliant, with tuser1 as primary user" loading="lazy">
+
+<h2>Path B: Hybrid Entra join with GPO auto-enrollment</h2>
+<p>This path enrolls a domain-joined, hybrid-joined VM with a Group Policy. Group Policy enrollment only works for hybrid-joined devices (<a href="https://learn.microsoft.com/en-us/troubleshoot/mem/intune/device-enrollment/troubleshoot-windows-auto-enrollment" target="_blank" rel="noopener">Microsoft Learn</a>), so Test VM 2 is checked first: signed in as a synced user, <code>dsregcmd /status</code> shows <code>DomainJoined : YES</code> and <code>AzureAdJoined : YES</code>.</p>
+<img src="../images/intune-enrollment/dsregcmd-hybrid-joined.png" alt="dsregcmd /status Device State section showing AzureAdJoined YES and DomainJoined YES" loading="lazy">
+
+<h3>1. Start the Entra ID Premium trial</h3>
+<p>Automatic MDM enrollment is a premium Entra feature (<a href="https://learn.microsoft.com/en-us/intune/windows-enroll" target="_blank" rel="noopener">Microsoft Learn</a>), and the Intune Plan 1 trial doesn&rsquo;t include it. When the setting is unavailable, the Automatic Enrollment page shows a banner and an Activate panel. In this tenant the panel offered Entra ID P2, Entra Suite and ID Governance trials, with no standalone P1, so I activated the <strong>Microsoft Entra ID P2</strong> trial (granted as 100 trial licences). P2 includes every P1 feature this lab uses.</p>
+<img src="../images/intune-enrollment/entra-p2-trial.png" alt="Intune Enrollment page with the Entra ID Premium banner and the Activate panel listing the Entra trials" loading="lazy">
+<p>The P2 licence then went to <code>GRP-Intune-Pilot-Users</code>, alongside the Intune licence, under <strong>Groups &gt; Licenses &gt; Assignments</strong>. Group-based licensing is itself a premium feature, so it only works once the trial is active.</p>
+
+<h3>2. Set the MDM user scope</h3>
+<p>In the Intune admin center, under <strong>Devices &gt; Enrollment &gt; Windows &gt; Automatic Enrollment</strong>, I set <strong>MDM user scope</strong> to <strong>Some</strong>, selected <code>GRP-Intune-Pilot-Users</code>, and kept the default MDM URLs.</p>
+<img src="../images/intune-enrollment/mdm-user-scope.png" alt="Automatic Enrollment page with MDM user scope set to Some and the pilot group selected" loading="lazy">
+
+<h3>3. Create the GPO</h3>
+<p>On AD-01 I created <code>GPO-Intune-AutoEnroll</code>, linked to the OU that holds the Windows 11 VM. Under <strong>Computer Configuration &gt; Policies &gt; Administrative Templates &gt; Windows Components &gt; MDM</strong>, <strong>Enable automatic MDM enrollment using default Microsoft Entra credentials</strong> is enabled with credential type <strong>User Credential</strong> and a blank MDM Application ID. Older templates still call it Azure AD (<a href="https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy" target="_blank" rel="noopener">Microsoft Learn</a>); if the setting is missing, copy the current Windows 11 ADMX templates into the domain&rsquo;s central store.</p>
+<img src="../images/intune-enrollment/gpo-auto-enroll.png" alt="Group Policy editor with automatic MDM enrollment Enabled and User Credential selected" loading="lazy">
+
+<h3>4. Apply the policy</h3>
+<p>On the VM, <code>gpupdate /force</code>, then a sign-out and sign-in as a pilot user. A background scheduled task starts the MDM enrollment with no user interaction (<a href="https://support.microsoft.com/en-us/help/4494359/mdm-diagnose-enrollment" target="_blank" rel="noopener">Microsoft Support</a>).</p>
+<img src="../images/intune-enrollment/gpupdate-force.png" alt="gpupdate /force completing computer and user policy updates successfully" loading="lazy">
+<p><strong>Check:</strong> after 5 to 15 minutes, <code>dsregcmd /status</code> shows a filled-in <code>MdmUrl</code>, and the VM appears under Intune <strong>Devices &gt; All devices</strong> managed by Intune, with the pilot user as primary user. If enrollment fails, the place to look is the DeviceManagement-Enterprise-Diagnostics-Provider Admin log in Event Viewer.</p>
+<img src="../images/intune-enrollment/hybrid-device-enrolled.png" alt="Intune Windows devices list showing DESKTOP-7OQ55U1 managed by Intune, corporate, compliant, with jdoe as primary user" loading="lazy">
+<p>Like the Autopilot device, it reads Compliant only because no compliance policy is assigned yet, so Intune treats it as compliant by default. Lab 3 changes that.</p>
+
+<h2>Verification</h2>
+<ul>
+<li>Entra ID P2 trial active and the pilot group licensed.</li>
+<li>MDM user scope set to the pilot group.</li>
+<li>Hardware hash registered in Autopilot, with the profile status showing Assigned.</li>
+<li>Entra-joined device enrolled through Autopilot (Path A).</li>
+<li>Hybrid-joined device enrolled through GPO (Path B).</li>
+<li><code>MdmUrl</code> populated in <code>dsregcmd /status</code>, and MDM shows Microsoft Intune in the device list.</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+<table class="data-table">
+<thead><tr><th>Symptom</th><th>Where to look</th><th>Likely fix</th></tr></thead>
+<tbody>
+<tr><td>Device never appears in Intune</td><td><code>dsregcmd /status</code>, Event Viewer &gt; DeviceManagement-Enterprise-Diagnostics-Provider</td><td>Check the MDM user scope, and that the user has both an Intune licence and an Entra ID P2 licence</td></tr>
+<tr><td>Hybrid join stays pending</td><td><code>dsregcmd /status</code>, Entra Connect device options, SCP</td><td>Republish the service connection point; confirm the device syncs to Entra</td></tr>
+<tr><td><code>gpupdate /force</code> warns that Windows failed to apply MDM Policy settings</td><td><code>MdmUrl</code> in <code>dsregcmd /status</code>, Intune device list</td><td>Usually cosmetic before enrollment finishes; confirm enrollment in the device list</td></tr>
+<tr><td>Settings app is blocked, so Sync can&rsquo;t be pressed</td><td>A GPO such as Prohibit access to Control Panel and PC settings; <code>gpresult /h</code></td><td>Start the sync with <code>Get-ScheduledTask | Where-Object { $_.TaskName -eq "PushLaunch" } | Start-ScheduledTask</code></td></tr>
+<tr><td>Policy shows Pending for hours</td><td>Device &gt; Sync in Intune, Company Portal sync</td><td>Force a sync; check network access to Microsoft endpoints</td></tr>
+<tr><td>Sign-in window says the account does not exist (Autopilot upload at OOBE)</td><td><code>Test-NetConnection login.microsoftonline.com -Port 443</code>; the VM clock</td><td>Retype the admin UPN and retry; confirm the VM has internet and the right time</td></tr>
+<tr><td><code>Get-WindowsAutopilotInfo</code> is not recognized after <code>Install-Script</code></td><td><code>Get-InstalledScript</code>; the PATH in the current session</td><td>Add <code>C:\Program Files\WindowsPowerShell\Scripts</code> to <code>$env:Path</code>, or run the .ps1 by its full path</td></tr>
+</tbody>
+</table>
+
+<h2>Next</h2>
+<p>Lab 3 adds compliance policies with Conditional Access, configuration and endpoint security profiles, and app and Windows update deployment, which also gives the Enrollment Status Page something to wait for.</p>
+
+    </div>
+
+    <div class="project-nav">
+      <a href="intune-setup.html">&larr; Intune Setup</a>
+      <a href="homelab-monitoring.html">Monitoring VM &amp; Ansible &rarr;</a>
+    </div>
+  </div>
+</section>
+
+<footer class="site-footer">
+  Williams Labs &middot; Infrastructure Lab
+</footer>
+
+</body>
+</html>
